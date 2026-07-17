@@ -1,13 +1,9 @@
-import cv2
-import numpy as np
-import sys
-import os
-import numpy as np
-import matplotlib.pyplot as plt
-from matplotlib import font_manager
-import matplotlib as mpl
+"""多正方形边长检测 V1（主流程命令 0102FF/0104FF 使用）。"""
+
 import math
 
+import cv2
+import numpy as np
 
 def detect_squares(frame,roi,debug=False, radio=1):
     """
@@ -278,44 +274,3 @@ def calculate_angle(a, b, c):
 
     # 转换为角度并返回
     return math.degrees(angle_rad)
-
-
-
-def set_chinese_font():
-    """设置中文字体支持"""
-    # 尝试使用系统支持中文的字体
-    font_list = [
-        'Microsoft YaHei', 'SimHei', 'KaiTi', 'STSong', 'SimSun',
-        'WenQuanYi Zen Hei', 'Arial Unicode MS', 'sans-serif'
-    ]
-
-    # 查找系统中存在的第一个支持中文的字体
-    for font in font_list:
-        if any(f.name == font for f in font_manager.fontManager.ttflist):
-            plt.rcParams['font.sans-serif'] = [font]
-            plt.rcParams['axes.unicode_minus'] = False  # 解决负号显示问题
-            print(f"已设置字体为: {font}")
-            return True
-
-    # 如果找不到合适的字体，尝试使用默认字体
-    print("警告: 未找到合适的中文字体，尝试使用默认字体")
-    plt.rcParams['font.sans-serif'] = ['sans-serif']
-    plt.rcParams['axes.unicode_minus'] = False
-    return False
-
-# 使用示例
-if __name__ == "__main__":
-    # 参数说明：
-    os.chdir(sys.path[0])
-    isDebug = False
-    if isDebug:
-        set_chinese_font()
-    # image_path: 输入图像路径
-    # output_prefix: 输出文件前缀（默认"cropped"）
-    #detect_squares("120cm_m.jpg")
-    SideLengthList, warped = detect_squares("150cm_m.jpg", debug=isDebug, radio=1)
-    print(f"检测到的正方形边长列表: {SideLengthList}")
-    if isDebug:
-        cv2.imshow("Detected Squares", warped)
-        cv2.waitKey(0)
-        cv2.destroyAllWindows()

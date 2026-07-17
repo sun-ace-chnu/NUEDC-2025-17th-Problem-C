@@ -1,25 +1,30 @@
+"""摄像头采集、A4 透视校正及距离拟合函数。"""
+
+import time
+
 import cv2
 import numpy as np
-import time
+
+from config import settings
 
 cap = None
 
 def InitCamera():
-    """初始化摄像头"""
+    """按原竞赛参数初始化摄像头 0（1920x1080、5 FPS）。"""
     global cap
 
-    cap = cv2.VideoCapture(0)
+    cap = cv2.VideoCapture(settings.CAMERA_INDEX)
     if not cap.isOpened():
         print("Error: Could not open camera.")
         return None
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 1080)
-    cap.set(cv2.CAP_PROP_FPS, 5)
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, settings.CAMERA_WIDTH)
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, settings.CAMERA_HEIGHT)
+    cap.set(cv2.CAP_PROP_FPS, settings.CAMERA_FPS)
     return cap
 
 
 def get_frame(debug=False):
-    """获取摄像头帧"""
+    """丢弃缓存帧后返回摄像头的最新画面。"""
     global cap
     if cap is None:
         cap = InitCamera()  # 自动初始化
@@ -30,19 +35,19 @@ def get_frame(debug=False):
     # 关键：丢弃旧帧确保获取最新帧
     cap.grab()  # 更高效的丢弃帧方法
     
-    ret, frame = cap.retrieve()  # 获取最新帧
+    _, frame = cap.retrieve()  # 获取最新帧
     while frame is None:
         print("Error: Frame is None, retrying...")
         time.sleep(0.3)
-        ret, frame = cap.retrieve()
+        _, frame = cap.retrieve()
     if debug:
         # cv2.imshow("Camera Frame", frame)
         # cv2.waitKey(1)  # 等待1毫秒以显示图像
-        cv2.imwrite("frame_2m.jpg", frame)  # 保存调试图像
+        cv2.imwrite(str(settings.runtime_output_path("frame_2m.jpg")), frame)
     return frame
 
 
-def get_pixelLengthRatio(frame, roi,debug=False,transRatio=1):
+def get_pixelLengthRatio(frame, roi, debug=False, transRatio=1):
     """
     获取像素与实际尺寸的比例，以及转换后的图像帧
     
@@ -102,15 +107,12 @@ def get_pixelLengthRatio(frame, roi,debug=False,transRatio=1):
     if max_size > 0:
         # 获取最小外接矩形
         rect = cv2.minAreaRect(contours[max_index])
-        (cx, cy), (rect_w, rect_h), angle = rect
+        _, (rect_w, rect_h), _ = rect
         if rect_w > rect_h:
             rect_w, rect_h = rect_h, rect_w
-            angle -= 90
 
-        A4_WIDTH_MM = 210.0
-        A4_HEIGHT_MM = 297.0
-        width_ratio = A4_WIDTH_MM/rect_w
-        height_ratio = A4_HEIGHT_MM/rect_h
+        width_ratio = settings.A4_WIDTH_MM / rect_w
+        height_ratio = settings.A4_HEIGHT_MM / rect_h
         avg_ratio = (width_ratio + height_ratio) / 2.0
         box = cv2.boxPoints(rect)
         box = np.array(box, dtype=np.float32)
@@ -134,7 +136,9 @@ def get_pixelLengthRatio(frame, roi,debug=False,transRatio=1):
         # 4. 组合成有序顶点
         src_points = np.array([top_left, top_right, bottom_right, bottom_left], dtype=np.float32)
 
-        width, height = 210*transRatio, 297*transRatio  # A4纸尺寸 (mm)
+        # 输出画布以毫米数乘透视倍率作为像素尺寸，保持原算法换算关系。
+        width = int(settings.A4_WIDTH_MM * transRatio)
+        height = int(settings.A4_HEIGHT_MM * transRatio)
         dst_pts = np.array([[0, 0], [width - 1, 0],
                             [width - 1, height - 1], [0, height - 1]],
                             dtype=np.float32)
@@ -153,10 +157,10 @@ def get_pixelLengthRatio(frame, roi,debug=False,transRatio=1):
         return avg_ratio, warped
     else:
         print("未找到有效轮廓")
-        return None,None
+        return None, None
 
 
-def get_croppedFrame(frame,transRatio=1):
+def get_croppedFrame(frame, transRatio=1):
     """
     获取裁剪外边框后的图像
     
@@ -167,20 +171,23 @@ def get_croppedFrame(frame,transRatio=1):
     返回:
         裁剪后的图像帧
     """
-    roi=(22*transRatio,22*transRatio,166*transRatio,253*transRatio)
+    crop_x, crop_y, crop_w, crop_h = settings.A4_INNER_CROP_MM
+    roi = (
+        int(crop_x * transRatio),
+        int(crop_y * transRatio),
+        int(crop_w * transRatio),
+        int(crop_h * transRatio),
+    )
     x, y, w, h = roi
     frame_roi=frame[y:y + h, x:x + w]
     # 计算裁剪区域的四个顶点
     return frame_roi
 
 def getDistance(ratio):
+    """使用原装置经验二次拟合将尺度比例换算为距离（厘米）。"""
+
     if ratio is None:
         return None
-    x = ratio
-    # y = -0.1126 + 108.7833 * x - 0.1391 * x * x
-    # y= y + 1
-    y = 6.2119 + 99.4911 * x + 2.3503 * x * x
-    y= y + 1
-    return y
-
-
+    constant, linear, quadratic = settings.DISTANCE_COEFFICIENTS
+    distance = constant + linear * ratio + quadratic * ratio * ratio
+    return distance + settings.DISTANCE_OFFSET

@@ -1,88 +1,102 @@
+"""陶晶驰串口屏通信协议封装。"""
+
 import serial
 
-def send_command(ser, cmd):
-    """向陶晶驰串口屏发送指令"""
+from config import settings
+
+
+def send_command(ser, command):
+    """发送一条文本指令，并追加串口屏要求的三个 ``0xFF`` 结束字节。"""
+
     try:
-        full_cmd = cmd.encode('utf-8') + b'\xff\xff\xff'
-        ser.write(full_cmd)
-        #print(f"发送指令: {cmd}")
-    except Exception as e:
-        print(f"发送失败: {e}")
+        full_command = command.encode("utf-8") + b"\xff\xff\xff"
+        ser.write(full_command)
+    except Exception as exc:
+        print(f"串口屏指令发送失败: {exc}")
 
 
-# ---------------------- 数据显示函数 ----------------------
+def _set_text(ser, component, text):
+    send_command(ser, f'{component}.txt="{text}"')
+
+
 def set_current(ser, value):
-    """更新直流电流显示（对应控件 t2）"""
-    cmd = f"t2.txt=\"{value:.1f} mA\""  # 增加单位显示
-    send_command(ser, cmd)
+    """更新直流电流控件 t2，单位为 mA。"""
+
+    _set_text(ser, settings.DISPLAY_COMPONENTS["current"], f"{value:.1f} mA")
 
 
 def set_voltage(ser, value):
-    """更新直流电压显示（对应控件 t4）"""
-    cmd = f"t4.txt=\"{value:.2f} V\""   # 增加单位显示
-    send_command(ser, cmd)
+    """更新直流电压控件 t4，单位为 V。"""
+
+    _set_text(ser, settings.DISPLAY_COMPONENTS["voltage"], f"{value:.2f} V")
+
 
 def set_power(ser, value):
-    """更新功率P显示（对应控件 t6）"""
-    cmd = f"t6.txt=\"{value:.1f} mW\""  # 增加单位显示
-    send_command(ser, cmd)
+    """更新实时功率控件 t6，单位为 mW。"""
+
+    _set_text(ser, settings.DISPLAY_COMPONENTS["power"], f"{value:.1f} mW")
 
 
 def set_max_power(ser, value):
-    """更新最大功率显示（对应控件 t8）"""
-    cmd = f"t8.txt=\"{value:.1f} mW\""  # 增加单位显示
-    send_command(ser, cmd)
+    """更新最大功率控件 t8，单位为 mW。"""
+
+    _set_text(ser, settings.DISPLAY_COMPONENTS["max_power"], f"{value:.1f} mW")
 
 
 def set_object_info(ser, info):
-    """更新检测到的物体信息（对应控件 t16）"""
-    cmd = f"t16.txt=\"{info}\""
-    send_command(ser, cmd)
+    """更新目标类型控件 t16。"""
+
+    _set_text(ser, settings.DISPLAY_COMPONENTS["object_info"], info)
 
 
 def set_distance(ser, value):
-    """更新距离（对应控件 t14）"""
-    cmd = f"t14.txt=\"{value:.1f} cm\""  # 增加单位显示
-    send_command(ser, cmd)
+    """更新距离控件 t14，单位为 cm。"""
+
+    _set_text(ser, settings.DISPLAY_COMPONENTS["distance"], f"{value:.1f} cm")
 
 
 def set_edgelength(ser, value):
-    """更新边长（对应控件 t14）"""
-    cmd = f"t15.txt=\"{value:.1f} cm\""  # 增加单位显示
-    send_command(ser, cmd)
+    """更新边长控件 t15，单位为 cm。"""
+
+    _set_text(ser, settings.DISPLAY_COMPONENTS["edge_length"], f"{value:.1f} cm")
 
 
 def set_edgelengthString(ser, value):
-    """更新距离（对应控件 t14）"""
-    cmd = f"t15.txt=\"{value} cm\""  # 增加单位显示
-    send_command(ser, cmd)
+    """向边长控件 t15 写入逗号分隔的多个边长，单位为 cm。"""
 
-def open_serial_port():
-    """打开串口"""
-    SERIAL_PORT = "/dev/ttyAMA0"
-    BAUD_RATE = 115200
-    TIMEOUT = 1
-    ser = serial.Serial(SERIAL_PORT, BAUD_RATE, timeout=TIMEOUT)
+    _set_text(ser, settings.DISPLAY_COMPONENTS["edge_length"], f"{value} cm")
+
+
+def open_serial_port(
+    port=settings.SERIAL_PORT,
+    baud_rate=settings.SERIAL_BAUD_RATE,
+    timeout=settings.SERIAL_TIMEOUT_SECONDS,
+):
+    """打开树莓派串口屏连接。
+
+    默认设备为 ``/dev/ttyAMA0``，Windows 环境不应替换项目默认值来伪造验证。
+    """
+
+    ser = serial.Serial(port, baud_rate, timeout=timeout)
     if not ser.is_open:
         print("串口打开失败")
         return None
-    print(f"串口已打开: {SERIAL_PORT}")
+    print(f"串口已打开: {port}")
     return ser
 
 
 def ReadSerialInfo(ser, isDebug=False):
-    # 读取串口屏数据,注意如果是多帧的话需要拼接
+    """读取串口缓冲区中当前可用的全部字节，无数据时返回 ``None``。"""
+
     if not ser.isOpen():
-        print("Serial Screen Open Failed")
-        return
+        print("串口屏未打开")
+        return None
     try:
         if ser.in_waiting > 0:
             raw_data = ser.read(ser.in_waiting)
+            if isDebug:
+                print(f"串口接收: {raw_data.hex().upper()}")
             return raw_data
-        else:
-            return None
     except KeyboardInterrupt:
         return None
-        #if ser != None:
-        #    ser.close()
-    return
+    return None

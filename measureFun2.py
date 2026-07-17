@@ -1,45 +1,64 @@
-import cv2
-import numpy as np
-import opencvFun as ofun
-import serialFun as sfun
-import I2CFun as ifun
-import detectBasicObjectFun as dboFun
-import time
-import math
-import visionRecognize as vrFun
-import multiSquareDectect as msdFun
-import multiSquareDectectV3 as msdFun3
+"""串口命令 0102FF/0105FF 对应的最小正方形边长测量。"""
 
-def measure1(ser, ina, roi, debug=False,transRatio=1):
-    frame = ofun.get_frame()
-    ratio, warped = ofun.get_pixelLengthRatio(frame, roi, debug=debug,transRatio=transRatio)
-    distance = ofun.getDistance(ratio)
-    sfun.set_distance(ser, distance)
-    SideLengthList1, warped1 = msdFun.detect_squares(frame,roi, debug=debug, radio=2)
-    min_side_length1 = min(SideLengthList1) if SideLengthList1 else 0
-    print(f"Detected square side lengths1: {SideLengthList1}")
-    #SideLengthList2, warped2 = msdFun3.detect_squaresV3(frame,roi, debug=debug, radio=2)
-    #min_side_length2 = min(SideLengthList2) if SideLengthList2 else 0
-    #print(f"Detected square side lengths2: {SideLengthList2}")
-    #min_side_length=min(min_side_length1, min_side_length2)
-    print(f"Result: {min_side_length1}")
-    sfun.set_edgelength(ser, (min_side_length1+3)/10)
-    ifun.handleI2C(ser,ina)
-    return
+import I2CFun as i2c
+import multiSquareDectect as square_detector_v1
+import multiSquareDectectV3 as square_detector_v3
+import opencvFun as vision
+import serialFun as display
+from config import settings
 
-def measure2(ser, ina, roi, debug=False,transRatio=1):
-    frame = ofun.get_frame()
-    ratio, warped = ofun.get_pixelLengthRatio(frame, roi, debug=debug,transRatio=transRatio)
-    distance = ofun.getDistance(ratio)
-    sfun.set_distance(ser, distance)
-    SideLengthList1, warped1 = msdFun3.detect_squaresV3(frame,roi, debug=debug, radio=2)
-    min_side_length1 = min(SideLengthList1) if SideLengthList1 else 0
-    print(f"Detected square side lengths1: {SideLengthList1}")
-    #SideLengthList2, warped2 = msdFun3.detect_squaresV3(frame,roi, debug=debug, radio=2)
-    #min_side_length2 = min(SideLengthList2) if SideLengthList2 else 0
-    #print(f"Detected square side lengths2: {SideLengthList2}")
-    #min_side_length=min(min_side_length1, min_side_length2)
-    print(f"Result: {min_side_length1}")
-    sfun.set_edgelength(ser, (min_side_length1+3)/10)
-    ifun.handleI2C(ser,ina)
-    return
+
+def _send_smallest_length(ser, side_lengths):
+    minimum = min(side_lengths) if side_lengths else 0
+    print(f"Detected square side lengths: {side_lengths}")
+    print(f"Result: {minimum}")
+
+    # +3 像素和 /10 均为原竞赛装置的经验换算，未在仓库中记录标定来源。
+    length_cm = (
+        minimum + settings.SIDE_LENGTH_COMPENSATION
+    ) / settings.PIXELS_PER_CENTIMETER
+    display.set_edgelength(ser, length_cm)
+
+
+def measure1(ser, ina, roi, debug=False, transRatio=1):
+    """使用多正方形检测 V1，回传检测到的最小边长。"""
+
+    frame = vision.get_frame()
+    ratio, _warped = vision.get_pixelLengthRatio(
+        frame,
+        roi,
+        debug=debug,
+        transRatio=transRatio,
+    )
+    display.set_distance(ser, vision.getDistance(ratio))
+
+    side_lengths, _detector_warped = square_detector_v1.detect_squares(
+        frame,
+        roi,
+        debug=debug,
+        radio=2,
+    )
+    _send_smallest_length(ser, side_lengths)
+    i2c.handleI2C(ser, ina)
+
+
+def measure2(ser, ina, roi, debug=False, transRatio=1):
+    """使用多正方形检测 V3，回传检测到的最小边长。"""
+
+    frame = vision.get_frame()
+    ratio, _warped = vision.get_pixelLengthRatio(
+        frame,
+        roi,
+        debug=debug,
+        transRatio=transRatio,
+    )
+    display.set_distance(ser, vision.getDistance(ratio))
+
+    side_lengths, _detector_warped = square_detector_v3.detect_squaresV3(
+        frame,
+        roi,
+        debug=debug,
+        radio=2,
+    )
+    _send_smallest_length(ser, side_lengths)
+    i2c.handleI2C(ser, ina)

@@ -1,0 +1,7 @@
+-r requirements.txt
+
+# 需与树莓派 CPU 架构和 Python 版本匹配；并非所有平台都有可用 wheel。
+tflite-runtime
+
+# DFRobot 驱动导入 smbus。Raspberry Pi OS 通常通过系统包 python3-smbus
+# 提供该模块，而不是从此 requirements 文件安装。

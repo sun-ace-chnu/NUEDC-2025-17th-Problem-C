@@ -1,13 +1,9 @@
-import cv2
-import numpy as np
-import sys
-import os
-import numpy as np
-import matplotlib.pyplot as plt
-from matplotlib import font_manager
-import matplotlib as mpl
+"""带数字候选框裁剪和边长提取 V4（主流程命令 0103FF 使用）。"""
+
 import math
 
+import cv2
+import numpy as np
 
 def get_multi_frame_with_length(frame, roi, debug=False, radio=1):
     """
@@ -20,11 +16,12 @@ def get_multi_frame_with_length(frame, roi, debug=False, radio=1):
         radio: 将原始图像映射为radio*A4纸的比例因子，不影响最终结果
         
     返回:
-        frameList:一个列表，每个元素是由(partFrame,length,-1)，其中partFrame为图中获得的局部帧，该帧包含找到的正方形，length为正方形边长，第3个值固定为-1
+        frameList: 每个候选正方形的局部图像列表。
+        lengthList: 与候选图像一一对应的边长列表，沿用原代码的厘米换算。
     """
     # 读取图像
     if frame is None:
-        print(f"无法读取图像: {image_path}")
+        print("无法读取图像帧")
         return None, None
 
     # 转换为灰度图
@@ -140,7 +137,7 @@ def get_multi_frame_with_length(frame, roi, debug=False, radio=1):
                 print("找到一个")
             # 计算最小外接矩形
             rect = cv2.minAreaRect(cnt)
-            (center, (width, height), angle) = rect
+            _, (width, height), _ = rect
 
             # 计算长宽比，过滤非正方形
             aspect_ratio = min(width, height) / max(width, height)
@@ -161,7 +158,9 @@ def get_multi_frame_with_length(frame, roi, debug=False, radio=1):
             if debug:
                 print(f"被过滤掉的{len(approx)}")
             pass
-    cv2.waitKey(0)
+    # 原代码无条件 waitKey(0)，会在正式模式 debug=False 时永久阻塞。
+    if debug:
+        cv2.waitKey(0)
     return frameList,lengthList
 
 
@@ -245,9 +244,8 @@ def calculate_line_distance(seg1, seg2, tol=1e-5):
     :param tol: 容差阈值，用于浮点数比较
     :return: 两条线段之间的最小距离
     """
-    # 解包线段端点坐标
+    # 只需第一条线段中点；第二条线段由距离函数自行解包。
     (x1, y1), (x2, y2) = seg1
-    (x3, y3), (x4, y4) = seg2
 
     # 计算第一条线段的中点
     mid_x = (x1 + x2) / 2.0
@@ -458,46 +456,3 @@ def calculate_angle(a, b, c):
 
     # 转换为角度并返回
     return math.degrees(angle_rad)
-
-
-
-def set_chinese_font():
-    """设置中文字体支持"""
-    # 尝试使用系统支持中文的字体
-    font_list = [
-        'Microsoft YaHei', 'SimHei', 'KaiTi', 'STSong', 'SimSun',
-        'WenQuanYi Zen Hei', 'Arial Unicode MS', 'sans-serif'
-    ]
-
-    # 查找系统中存在的第一个支持中文的字体
-    for font in font_list:
-        if any(f.name == font for f in font_manager.fontManager.ttflist):
-            plt.rcParams['font.sans-serif'] = [font]
-            plt.rcParams['axes.unicode_minus'] = False  # 解决负号显示问题
-            print(f"已设置字体为: {font}")
-            return True
-
-    # 如果找不到合适的字体，尝试使用默认字体
-    print("警告: 未找到合适的中文字体，尝试使用默认字体")
-    plt.rcParams['font.sans-serif'] = ['sans-serif']
-    plt.rcParams['axes.unicode_minus'] = False
-    return False
-
-# 使用示例
-if __name__ == "__main__":
-    # 参数说明：
-    os.chdir(sys.path[0])
-    isDebug = True
-    if isDebug:
-        set_chinese_font()
-    # image_path: 输入图像路径
-    # output_prefix: 输出文件前缀（默认"cropped"）
-    #detect_squares("120cm_m.jpg")
-    SideLengthList, warped = detect_squaresV3("150cm_m.jpg",
-                                              debug=isDebug,
-                                              radio=3)
-    print(f"检测到的正方形边长列表: {SideLengthList}")
-    if isDebug:
-        cv2.imshow("Detected Squares", warped)
-        cv2.waitKey(0)
-        cv2.destroyAllWindows()

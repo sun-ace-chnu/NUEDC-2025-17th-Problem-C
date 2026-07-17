@@ -1,0 +1,7 @@
+# 通用 Python 依赖。原仓库未记录精确版本，因此不编造版本锁定。
+numpy
+opencv-python
+pyserial
+pytesseract
+
+# 当前主流程未直接使用 Pillow；部分实验脚本如需 PIL 时再单独安装。

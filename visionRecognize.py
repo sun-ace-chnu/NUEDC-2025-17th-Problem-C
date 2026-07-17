@@ -1,7 +1,7 @@
 import cv2
 import numpy as np
-import sys
-import os
+
+from config import settings
 
 
 # -------------------------------------------------------------------
@@ -127,16 +127,23 @@ def detect_and_warp_a4_in_roi_final(frame, roi_rect, threshold_value=40, visuali
     _, threshold_roi = cv2.threshold(frame_gray_roi, threshold_value, 255, cv2.THRESH_BINARY_INV)
     # 定义一个5x5的矩形核
     kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5)) 
-    cv2.imwrite("threshold_roi.jpg",threshold_roi) # 保存调试图像
+    cv2.imwrite(
+        str(settings.runtime_output_path("threshold_roi.jpg")),
+        threshold_roi,
+    )
     # 执行开操作，去除小的噪点（毛刺）
     image_open = cv2.morphologyEx(threshold_roi, cv2.MORPH_OPEN, kernel)
-    cv2.imwrite("image_open.jpg",image_open) # 保存调试图像
+    cv2.imwrite(
+        str(settings.runtime_output_path("image_open.jpg")),
+        image_open,
+    )
     # 3. --- 轮廓发现与筛选 ---
     contours, _ = cv2.findContours(image_open, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
 
     # 如果没有找到任何轮廓，则提前返回
     if not contours:
-        if visualize: cv2.imshow("ROI Binary", image_open)
+        if visualize:
+            cv2.imshow("ROI Binary", image_open)
         return None, annotated_frame, None
 
     # 寻找面积最大的轮廓，这最可能是我们的A4纸
@@ -179,148 +186,10 @@ def detect_and_warp_a4_in_roi_final(frame, roi_rect, threshold_value=40, visuali
         return mm_per_px, annotated_frame, warped_a4
     else:
         # 如果近似出的不是四边形，则认为没有找到
-        if visualize: cv2.imshow("ROI Binary Processed", image_open)
+        if visualize:
+            cv2.imshow("ROI Binary Processed", image_open)
         return None, annotated_frame, None
 
-# def detect_and_measure_shape(warped_a4, mm_per_px):
-#     """
-#     分析校正后的A4纸图像，通过排除2cm边框来精确识别内部图形并测量其尺寸。
-
-#     Args:
-#         warped_a4 (np.ndarray): 校正后的A4纸彩色图像。
-#         mm_per_px (float): 比例尺，每个像素对应的毫米数。
-
-#     Returns:
-#         tuple: (shape_type, size_mm, annotated_shape_image)
-#     """
-#     annotated_image = warped_a4.copy()
-#     (h, w) = warped_a4.shape[:2]
-
-#     # 1. --- 计算边框像素宽度并创建内部ROI ---
-#     # 边框宽度为2cm = 20mm
-#     border_width_mm = 20.0
-#     border_pixels = int(border_width_mm / mm_per_px)
-
-#     # 定义内部白色区域的坐标
-#     roi_x_start = border_pixels
-#     roi_y_start = border_pixels
-#     roi_x_end = w - border_pixels
-#     roi_y_end = h - border_pixels
-
-#     # 检查ROI是否有效
-#     if roi_x_start >= roi_x_end or roi_y_start >= roi_y_end:
-#         print("错误：计算出的边框过大，没有可分析的内部区域。")
-#         return 'Unknown', 0.0, annotated_image
-
-#     # 提取内部白色区域作为新的处理对象
-#     inner_a4_area = warped_a4[roi_y_start:roi_y_end, roi_x_start:roi_x_end]
-
-#     # 2. --- 在内部ROI中进行图像预处理 ---
-#     gray = cv2.cvtColor(inner_a4_area, cv2.COLOR_BGR2GRAY)
-#     blurred = cv2.GaussianBlur(gray, (7, 7), 0)
-#     cv2.imwrite("blurred.jpg",blurred) # 保存调试图像
-#     _, thresh = cv2.threshold(blurred, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
-#     # _, thresh = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU) # 孙志伟加的，调试
-#     cv2.imwrite("thresh.jpg",thresh) # 保存调试图像
-
-#     # 3. --- 在内部ROI中寻找图形轮廓 ---
-#     contours, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-
-#     if not contours:
-#         print("在A4纸的白色区域内未找到任何图形轮廓。")
-#         return 'Unknown', 0.0, annotated_image
-
-#     c = max(contours, key=cv2.contourArea)
-#     shape_type = 'Unknown'
-#     size_mm = 0.0
-
-#     # 4. --- 【已修改】识别与测量 ---
-#     peri = cv2.arcLength(c, True)
-#     # 使用一个稍小的epsilon值进行形状分类，以防漏掉顶点
-#     approx = cv2.approxPolyDP(c, 0.03 * peri, True)
-
-#     size_pixels = 0
-#     if len(approx) == 3:
-#         shape_type = 'Triangle'
-        
-#         # --- 【新策略】使用 goodFeaturesToTrack 进行精确角点检测 ---
-#         # 创建一个掩码，只在轮廓内部区域寻找角点
-#         mask = np.zeros(gray.shape, dtype=np.uint8)
-#         cv2.drawContours(mask, [c], -1, 255, -1) # -1 表示填充轮廓
-
-#         # 使用 Shi-Tomasi 算法寻找3个最佳角点
-#         # minDistance: 两个角点间的最小距离，避免在同一个角上检测到多个点
-#         # qualityLevel: 角点质量的阈值 (0-1)
-#         corners = cv2.goodFeaturesToTrack(
-#             image=thresh,
-#             maxCorners=3,
-#             qualityLevel=0.01,
-#             minDistance=int(peri / 15), # 最小距离与轮廓周长相关
-#             mask=mask
-#         )
-
-#         if corners is not None and len(corners) == 3:
-#             # --- 成功找到3个角点 ---
-#             print("成功使用 goodFeaturesToTrack 检测到3个角点。")
-#             points = corners.reshape(-1, 2)
-            
-#             # 计算三条边的像素长度
-#             side1 = np.linalg.norm(points[0] - points[1])
-#             side2 = np.linalg.norm(points[1] - points[2])
-#             side3 = np.linalg.norm(points[2] - points[0])
-#             size_pixels = max(side1, side2, side3)
-
-#             # 【可视化调试】在最终图像上绘制检测到的角点
-#             for point in points:
-#                 # 将角点坐标从ROI转换回完整图像坐标
-#                 global_x = int(point[0]) + roi_x_start
-#                 global_y = int(point[1]) + roi_y_start
-#                 cv2.circle(annotated_image, (global_x, global_y), 7, (255, 0, 0), -1) # 绘制蓝色实心圆
-
-#         else:
-#             # --- 角点检测失败，回退到旧方法 ---
-#             print("角点检测失败，回退到 approxPolyDP 方法。")
-#             points = approx.reshape(-1, 2)
-#             side1 = np.linalg.norm(points[0] - points[1])
-#             side2 = np.linalg.norm(points[1] - points[2])
-#             side3 = np.linalg.norm(points[2] - points[0])
-#             size_pixels = max(side1, side2, side3)
-#     elif len(approx) == 4:
-#         shape_type = 'Square'
-#         _, _, w_box, _ = cv2.boundingRect(approx)
-#         size_pixels = w_box
-#     else:
-#         area = cv2.contourArea(c)
-#         if peri > 0:
-#             circularity = 4 * np.pi * (area / (peri * peri))
-#             if circularity > 0.85:
-#                 shape_type = 'Circle'
-#                 _, radius = cv2.minEnclosingCircle(c)
-#                 size_pixels = radius * 2
-
-#     # 5. --- 单位转换与标注 ---
-#     if shape_type != 'Unknown':
-#         size_mm = size_pixels * mm_per_px
-
-#         # 【【重要】】将局部坐标转换回完整warped_a4图像的坐标系进行绘制
-#         # 获取在内部ROI中的边界框
-#         (x_roi, y_roi, w_roi, h_roi) = cv2.boundingRect(c)
-#         # 计算在完整图像中的标注位置
-#         label_pos_x = x_roi + roi_x_start
-#         label_pos_y = y_roi + roi_y_start
-
-#         # 偏移轮廓点以在完整图像上正确绘制
-#         approx[:, 0, 0] += roi_x_start
-#         approx[:, 0, 1] += roi_y_start
-
-#         cv2.drawContours(annotated_image, [approx], -1, (0, 255, 0), 3)
-#         label = f"{shape_type}: {size_mm:.1f}mm"
-#         cv2.putText(annotated_image, label, (label_pos_x, label_pos_y - 10),
-#                     cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 0), 2)
-
-#     return shape_type, size_mm, annotated_image
-import numpy as np
-import cv2
 
 def detect_and_measure_shape(warped_a4, mm_per_px):
     """
@@ -358,7 +227,11 @@ def detect_and_measure_shape(warped_a4, mm_per_px):
     thresh_roi_closed = cv2.morphologyEx(thresh_roi, cv2.MORPH_CLOSE, kernel)
 
     # 3. --- 寻找轮廓 ---
-    contours, _ = cv2.findContours(thresh_roi_closed.copy(), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    contours, _ = cv2.findContours(
+        thresh_roi_closed.copy(),
+        cv2.RETR_EXTERNAL,
+        cv2.CHAIN_APPROX_SIMPLE,
+    )
 
     if not contours:
         return 'Unknown', 0.0, annotated_image
@@ -391,7 +264,7 @@ def detect_and_measure_shape(warped_a4, mm_per_px):
         
         # 为了绘制准确的轮廓，我们仍然使用它找到的四个角点
         box = cv2.boxPoints(rect)
-        approx = np.int0(box).reshape(4, 1, 2)
+        approx = np.asarray(box, dtype=np.intp).reshape(4, 1, 2)
         
     else: # 圆形逻辑保持不变
         area = cv2.contourArea(c)
